@@ -332,13 +332,16 @@ class ProjectPage {
                 this.pushActivity(events, contract.firstViewedAt, 'Contract page viewed', views);
             }
             if (contract.signature?.signedAt) {
-                if (contract.source === 'external' || contract.signature.method === 'external') {
+                const external = contract.source === 'external' || contract.signature.method === 'external';
+                if (external && (contract.uploadedFile?.filename || contract.uploadedFile?.localPath)) {
                     this.pushActivity(
                         events,
                         contract.signature.signedAt,
                         'External contract uploaded',
                         contract.uploadedFile?.filename || contractLabel
                     );
+                } else if (external) {
+                    this.pushActivity(events, contract.signature.signedAt, 'Contract marked signed', contractLabel);
                 } else {
                     const signer = contract.signature.name ? `by ${contract.signature.name}` : '';
                     this.pushActivity(events, contract.signature.signedAt, 'Contract signed', signer);
@@ -1027,19 +1030,12 @@ class ProjectPage {
                     </div>
                     <section class="invoice-section">
                         <h3>Create a contract</h3>
-                        <p class="crm-inline-note">Generate one from a quote, or upload an unsigned PDF to send for signature.</p>
+                        <p class="crm-inline-note">Generate one from a quote to send for signature, or record a contract that was already signed outside LumQuote.</p>
                         <div class="crm-actions-row">
                             <button class="primary-button" onclick="projectPage.openGenerateContractModal()">Generate from Quote</button>
-                            <button class="secondary-button" onclick="document.getElementById('contractFileInput').click()">Upload Contract PDF</button>
+                            <button class="secondary-button" onclick="document.getElementById('contractFileInput').click()">Upload signed PDF</button>
                             <input type="file" id="contractFileInput" accept="application/pdf" hidden onchange="projectPage.uploadContract(this.files[0])">
-                        </div>
-                    </section>
-                    <section class="invoice-section">
-                        <h3>Signed outside LumQuote</h3>
-                        <p class="crm-inline-note">File a finished PDF that was already signed elsewhere. It will not go through LumQuote e-sign.</p>
-                        <div class="crm-actions-row">
-                            <button class="secondary-button" onclick="document.getElementById('externalContractFileInput').click()">Upload signed PDF</button>
-                            <input type="file" id="externalContractFileInput" accept="application/pdf" hidden onchange="projectPage.uploadExternalContract(this.files[0])">
+                            <button class="secondary-button" onclick="projectPage.markContractSigned()">Mark as signed</button>
                         </div>
                     </section>
                 </div>`;
@@ -1050,6 +1046,7 @@ class ProjectPage {
             const signedAt = contract.signature?.signedAt
                 ? new Date(contract.signature.signedAt).toLocaleString('en-US')
                 : '';
+            const hasFile = !!(contract.uploadedFile?.localPath || contract.uploadedFile?.filename);
             area.innerHTML = `
                 <div class="crm-card">
                     <div class="crm-card-header">
@@ -1057,18 +1054,20 @@ class ProjectPage {
                         ${CRM.contractStatusChip(contract.status)}
                     </div>
                     <section class="invoice-section">
-                        <h3>Filed contract</h3>
-                        <p class="crm-inline-note">Signed outside LumQuote${signedAt ? ` on ${CRM.escapeHtml(signedAt)}` : ''}.</p>
+                        <h3>${hasFile ? 'Filed contract' : 'Signed outside LumQuote'}</h3>
+                        <p class="crm-inline-note">${hasFile ? 'Signed outside LumQuote' : 'Marked as signed'}${signedAt ? ` on ${CRM.escapeHtml(signedAt)}` : ''}.${hasFile ? '' : ' Upload the PDF if you have it.'}</p>
+                        ${hasFile ? `
                         <div class="contract-file-box">
                             <span>${CRM.escapeHtml(contract.uploadedFile?.filename || 'contract.pdf')}</span>
                             <a class="crm-btn-sm" href="/api/contracts/${contract._id}/file" target="_blank">View</a>
                         </div>
                         ${this.contractFilePreview(contract)}
+                        ` : ''}
                     </section>
                     <section class="invoice-section">
                         <div class="crm-actions-row">
-                            <button class="secondary-button" onclick="document.getElementById('externalContractFileInput').click()">Replace PDF</button>
-                            <input type="file" id="externalContractFileInput" accept="application/pdf" hidden onchange="projectPage.uploadExternalContract(this.files[0])">
+                            <button class="secondary-button" onclick="document.getElementById('externalContractFileInput').click()">${hasFile ? 'Replace PDF' : 'Upload signed PDF'}</button>
+                            <input type="file" id="externalContractFileInput" accept="application/pdf" hidden onchange="projectPage.uploadContract(this.files[0])">
                             <button class="crm-btn-sm danger" onclick="projectPage.deleteContract()">Delete</button>
                         </div>
                     </section>
@@ -1083,17 +1082,22 @@ class ProjectPage {
                 <h3>${CRM.escapeHtml(contract.title || 'Contract')}</h3>
                 ${CRM.contractStatusChip(contract.status)}
             </div>`;
-        const signedBlock = isSigned ? `
+        const signedWhen = sig.signedAt ? CRM.escapeHtml(new Date(sig.signedAt).toLocaleString('en-US')) : '';
+        const signedBlock = !isSigned ? '' : (sig.method === 'external' ? `
+            <section class="invoice-section">
+                <h3>Signature</h3>
+                <p class="crm-inline-note">Marked as signed outside LumQuote${signedWhen ? ` on ${signedWhen}` : ''}.</p>
+            </section>` : `
             <section class="invoice-section">
                 <h3>Client signature</h3>
                 <p class="crm-inline-note">
                     Signed by <strong>${CRM.escapeHtml(sig.name || '')}</strong> (${sig.method === 'drawn' ? 'drawn' : 'typed'} signature)
-                    on ${sig.signedAt ? CRM.escapeHtml(new Date(sig.signedAt).toLocaleString('en-US')) : ''}.
+                    on ${signedWhen}.
                     IP ${CRM.escapeHtml(sig.ip || 'n/a')}.
                 </p>
                 <p class="crm-inline-note">Document SHA-256: <code>${CRM.escapeHtml(sig.documentHash || 'n/a')}</code></p>
                 ${sig.method === 'drawn' && sig.imageData ? `<img class="contract-signature-image" src="${sig.imageData}" alt="Signature">` : ''}
-            </section>` : '';
+            </section>`);
         const counterBlock = this.countersignBlock(contract);
 
         if (contract.source === 'uploaded') {
@@ -1111,10 +1115,11 @@ class ProjectPage {
                     </section>
                     <section class="invoice-section">
                         <div class="crm-actions-row">
-                            ${isSigned ? `
+                            ${isSigned && sig.method !== 'external' ? `
                                 <a class="primary-button" style="text-decoration:none" href="/api/contracts/${contract._id}/pdf">Download Signature Certificate</a>
                             ` : `
-                                <button class="secondary-button" onclick="document.getElementById('contractFileInput').click()">Replace PDF</button>
+                                ${isSigned ? '' : `<button class="secondary-button" onclick="projectPage.markContractSigned()">Mark as signed</button>`}
+                                <button class="secondary-button" onclick="document.getElementById('contractFileInput').click()">${isSigned ? 'Replace PDF' : 'Upload signed PDF'}</button>
                                 <input type="file" id="contractFileInput" accept="application/pdf" hidden onchange="projectPage.uploadContract(this.files[0])">
                                 <button class="crm-btn-sm danger" onclick="projectPage.deleteContract()">Delete</button>
                             `}
@@ -1143,6 +1148,9 @@ class ProjectPage {
                 <section class="invoice-section">
                     <div class="crm-actions-row">
                         <button class="primary-button" onclick="projectPage.saveContract()">Save Contract</button>
+                        <button class="secondary-button" onclick="projectPage.markContractSigned()">Mark as signed</button>
+                        <button class="secondary-button" onclick="document.getElementById('contractFileInput').click()">Upload signed PDF</button>
+                        <input type="file" id="contractFileInput" accept="application/pdf" hidden onchange="projectPage.uploadContract(this.files[0])">
                         <a class="crm-btn-sm" href="/api/contracts/${contract._id}/pdf">Preview PDF</a>
                         <button class="crm-btn-sm" onclick="projectPage.openGenerateContractModal()">Regenerate from Quote</button>
                         <button class="crm-btn-sm danger" onclick="projectPage.deleteContract()">Delete</button>
@@ -1154,6 +1162,11 @@ class ProjectPage {
                     <div class="contract-editor contract-editor--locked">${contract.contentHtml || ''}</div>
                     <div class="crm-actions-row">
                         <a class="primary-button" style="text-decoration:none" href="/api/contracts/${contract._id}/pdf">Download Signed PDF</a>
+                        ${sig.method === 'external' ? `
+                            <button class="secondary-button" onclick="document.getElementById('contractFileInput').click()">Upload signed PDF</button>
+                            <input type="file" id="contractFileInput" accept="application/pdf" hidden onchange="projectPage.uploadContract(this.files[0])">
+                            <button class="crm-btn-sm danger" onclick="projectPage.deleteContract()">Delete</button>
+                        ` : ''}
                     </div>
                 </section>
                 `}
@@ -1172,7 +1185,7 @@ class ProjectPage {
     }
 
     contractFilePreview(contract) {
-        if (!contract?._id) return '';
+        if (!contract?._id || !contract.uploadedFile?.localPath) return '';
         const title = CRM.escapeHtml(contract.uploadedFile?.filename || 'Contract PDF');
         return `<iframe class="contract-pdf-frame" style="margin:16px 0" src="/api/contracts/${encodeURIComponent(contract._id)}/file" title="${title}"></iframe>`;
     }
@@ -1400,31 +1413,57 @@ class ProjectPage {
         }
     }
 
-    uploadContract(file) {
+    async uploadContract(file) {
+        if (!file) return;
+        const current = this.data.contract;
+        if (current && current.source !== 'external') {
+            const confirmed = await showConfirmModal(
+                'This PDF will be filed as signed outside LumQuote and will replace the contract on this project.',
+                'Upload Signed PDF',
+                'Upload'
+            );
+            if (!confirmed) {
+                const input = document.getElementById('contractFileInput');
+                if (input) input.value = '';
+                return;
+            }
+        }
         this.readContractPdf(file, async (fileData, filename) => {
             await CRM.api(`/api/projects/${this.projectId}/contract/upload`, {
                 method: 'POST',
                 body: { fileData, filename }
             });
-            showAlertModal('Contract uploaded.', 'success', null, true);
+            showAlertModal('Signed contract filed. The project is marked contract signed.', 'success', null, true);
             await this.reload();
             this.showTab('contract');
         });
     }
 
-    uploadExternalContract(file) {
-        this.readContractPdf(file, async (fileData, filename) => {
-            await CRM.api(`/api/projects/${this.projectId}/contract/upload-external`, {
-                method: 'POST',
-                body: { fileData, filename }
-            });
-            showAlertModal('Signed contract filed.', 'success', null, true);
+    async markContractSigned() {
+        const hasContract = !!this.data.contract;
+        const confirmed = await showConfirmModal(
+            hasContract
+                ? 'Mark this contract as signed? This records that it was signed outside LumQuote and moves the project to Contract Signed.'
+                : 'Mark this project’s contract as signed? This records that it was signed outside LumQuote. You can upload the PDF later.',
+            'Mark as Signed',
+            'Mark as Signed'
+        );
+        if (!confirmed) return;
+        try {
+            await CRM.api(`/api/projects/${this.projectId}/contract/mark-signed`, { method: 'POST' });
+            showAlertModal('Contract marked as signed.', 'success', null, true);
             await this.reload();
             this.showTab('contract');
-        });
+        } catch (error) {
+            showAlertModal(error.message, 'error');
+        }
     }
 
     readContractPdf(file, onReady) {
+        const input = document.getElementById('contractFileInput');
+        const externalInput = document.getElementById('externalContractFileInput');
+        if (input) input.value = '';
+        if (externalInput) externalInput.value = '';
         if (!file) return;
         const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
         if (!isPdf) {
