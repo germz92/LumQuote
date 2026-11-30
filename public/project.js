@@ -1046,7 +1046,7 @@ class ProjectPage {
             const signedAt = contract.signature?.signedAt
                 ? new Date(contract.signature.signedAt).toLocaleString('en-US')
                 : '';
-            const hasFile = !!(contract.uploadedFile?.localPath || contract.uploadedFile?.filename);
+            const hasFile = !!(contract.uploadedFile?.publicId || contract.uploadedFile?.localPath);
             area.innerHTML = `
                 <div class="crm-card">
                     <div class="crm-card-header">
@@ -1185,7 +1185,7 @@ class ProjectPage {
     }
 
     contractFilePreview(contract) {
-        if (!contract?._id || !contract.uploadedFile?.localPath) return '';
+        if (!contract?._id || !(contract.uploadedFile?.publicId || contract.uploadedFile?.localPath)) return '';
         const title = CRM.escapeHtml(contract.uploadedFile?.filename || 'Contract PDF');
         return `<iframe class="contract-pdf-frame" style="margin:16px 0" src="/api/contracts/${encodeURIComponent(contract._id)}/file" title="${title}"></iframe>`;
     }
