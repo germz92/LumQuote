@@ -264,10 +264,10 @@ class InvoicesManager {
             p.textContent = 'Try adjusting your search or filters.';
         } else if (this.when === 'past') {
             h3.textContent = 'No past invoices';
-            p.textContent = 'Invoices with a due date before today will show here.';
+            p.textContent = 'Invoices for events that ended before today will show here.';
         } else if (this.when === 'upcoming') {
             h3.textContent = 'No upcoming invoices';
-            p.textContent = 'Invoices due today or later (and undated ones) will show here. Switch to All to see everything.';
+            p.textContent = 'Invoices for events ending today or later will show here. Switch to All to see everything.';
         } else {
             h3.textContent = 'No invoices yet';
             p.textContent = 'Create an invoice from a project — they will appear here.';
