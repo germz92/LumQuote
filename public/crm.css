@@ -3278,7 +3278,7 @@ button.client-dropdown-item.is-active {
 
 @media (min-width: 761px) {
   .invoices-table {
-    min-width: 64rem;
+    min-width: 72rem;
   }
 }
 
@@ -3310,11 +3310,13 @@ button.client-dropdown-item.is-active {
 .invoices-table th:nth-child(4),
 .invoices-table td:nth-child(4) { width: 13%; }
 .invoices-table th:nth-child(5),
-.invoices-table td:nth-child(5) { width: 8%; white-space: nowrap; }
+.invoices-table td:nth-child(5) { width: 12%; white-space: nowrap; }
 .invoices-table th:nth-child(6),
 .invoices-table td:nth-child(6) { width: 8%; white-space: nowrap; }
 .invoices-table th:nth-child(7),
-.invoices-table td:nth-child(7) { width: 7%; white-space: nowrap; }
+.invoices-table td:nth-child(7) { width: 8%; white-space: nowrap; }
+.invoices-table th:nth-child(8),
+.invoices-table td:nth-child(8) { width: 7%; white-space: nowrap; }
 .invoices-table .col-plan { width: 13rem; }
 .invoices-table .col-owner { width: 8.5rem; }
 .invoices-table .col-created { width: 7.25rem; }

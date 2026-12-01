@@ -51,7 +51,7 @@ class InvoicesManager {
             this.sortDirection = this.sortDirection === 'asc' ? 'desc' : 'asc';
         } else {
             this.sortColumn = column;
-            this.sortDirection = column === 'dueDate' || column === 'invoiceNumber' ? 'asc' : 'desc';
+            this.sortDirection = column === 'dueDate' || column === 'invoiceNumber' || column === 'eventDate' ? 'asc' : 'desc';
         }
         localStorage.setItem('invoicesSortColumn', this.sortColumn);
         localStorage.setItem('invoicesSortDirection', this.sortDirection);
@@ -141,7 +141,7 @@ class InvoicesManager {
             if (this.when && this.when !== 'all') params.append('when', this.when);
             else if (this.when === 'all') params.append('when', 'all');
 
-            const sortable = ['invoiceNumber', 'status', 'dueDate', 'total', 'amountPaid', 'issueDate', 'createdAt', 'owner'];
+            const sortable = ['invoiceNumber', 'status', 'dueDate', 'eventDate', 'total', 'amountPaid', 'issueDate', 'createdAt', 'owner'];
             if (sortable.includes(this.sortColumn)) {
                 params.append('sortBy', this.sortColumn);
                 params.append('sortDir', this.sortDirection === 'asc' ? 'asc' : 'desc');
@@ -341,7 +341,7 @@ class InvoicesManager {
         }).join('');
         return `
             <tr class="invoice-plan-row">
-                <td colspan="10">
+                <td colspan="11">
                     <div class="invoice-plan-panel" onclick="event.stopPropagation()">
                         <div class="invoice-plan-panel-label">Payment schedule</div>
                         <table class="invoice-plan-table">
@@ -368,6 +368,10 @@ class InvoicesManager {
         const dueDate = CRM.effectiveDueDate(inv);
         const due = dueDate
             ? `<span class="${CRM.isInvoiceOverdue(inv) ? 'invoice-due--overdue' : ''}">${CRM.escapeHtml(CRM.formatDate(dueDate))}</span>`
+            : '<span class="crm-inline-note">—</span>';
+        const eventLabel = CRM.formatDateRange(inv.project?.startDate, inv.project?.endDate);
+        const eventCell = eventLabel && eventLabel !== '—'
+            ? CRM.escapeHtml(eventLabel)
             : '<span class="crm-inline-note">—</span>';
 
         const caret = hasPlan
@@ -400,6 +404,7 @@ class InvoicesManager {
         const metaHtml = CRM.listRowMeta([
             clientMeta,
             projectMeta,
+            eventLabel && eventLabel !== '—' ? CRM.escapeHtml(eventLabel) : '',
             dueMeta,
             paidMeta,
             planMeta,
@@ -432,6 +437,7 @@ class InvoicesManager {
                 </td>
                 <td>${CRM.invoiceStatusChip(inv)}</td>
                 <td class="col-fold-sm">${this.clientLabel(inv.client)}</td>
+                <td class="col-event col-fold-sm">${eventCell}</td>
                 <td class="col-fold-sm">${due}</td>
                 <td class="num"><span class="crm-cell-amount">${CRM.money(inv.total)}</span></td>
                 <td class="num col-fold-sm">${CRM.money(inv.amountPaid)}</td>
